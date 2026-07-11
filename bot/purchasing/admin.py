@@ -2,11 +2,14 @@ from typing import Any
 
 from django.contrib import admin
 from django.contrib.admin import SimpleListFilter
+from django.db.models import Sum, F, Value, FloatField
+from django.db.models.functions import Coalesce
 
 from django.db.models.query import QuerySet
 from django.http import HttpRequest
 
 import nested_admin
+from rangefilter.filters import DateRangeFilter, NumericRangeFilter
 
 from .models import (
     Good, Price, PaymentMethod, ShippingMethod, Cart, CartItem, Order
@@ -126,12 +129,23 @@ class ShippingMethodAdmin(VersioningModelAdmin):
 @admin.register(Order)
 class OrderAdmin(nested_admin.NestedModelAdmin):
     inlines = [CartInline]
+
     fields = (
         'shipping', 'payment_method', 'prepare_to_dt',
         'shipping_address', 'customer_name', 'customer_phone',
         'comment', 'order_state'
     )
-    # user_id и id не включаем в fields, так как они non-editable
-    readonly_fields = ('id', 'user_id', 'created_at', 'updated_at')
-    list_display = ('id', 'user_id', 'customer_name', 'customer_phone', 'prepare_to_dt', 'order_state')
-    search_fields = ('customer_name', 'customer_phone', 'user_id')
+    readonly_fields = ('id', 'user_id', 'created_at', 'updated_at', 'total_sum')
+
+    list_display = (
+        'id', 'customer_name', 'customer_phone',
+        'prepare_to_dt', 'order_state', 'total_sum'
+    )
+    search_fields = ('customer_name', 'customer_phone')
+
+    list_filter = (
+        'order_state',
+        ('created_at', DateRangeFilter),
+        ('prepare_to_dt', DateRangeFilter),
+        ('total_sum', NumericRangeFilter),
+    )

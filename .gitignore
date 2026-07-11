@@ -3,4 +3,5 @@
 .DS_Store
 db.sqlite3
 migrations
+staticfiles
 __pycache__

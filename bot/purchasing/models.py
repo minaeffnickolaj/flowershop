@@ -3,6 +3,7 @@ from django.utils import timezone
 from django.core.validators import MinValueValidator
 
 from typing import Any, Self
+from decimal import Decimal
 
 from uuid import UUID, uuid4
 
@@ -80,7 +81,7 @@ class Good(ShadowedDataModel):
 
 class Price(ShadowedDataModel):
     caption = models.CharField(max_length=32, null=False, blank=False, verbose_name='Подпись к цене')
-    value = models.FloatField(null=False, blank=False, default=1.0, validators=[MinValueValidator(1.0)], verbose_name='Стоимость')
+    value = models.DecimalField(null=False, blank=False, max_digits=10, decimal_places=2, default=1.0,  validators=[MinValueValidator(1.0)], verbose_name='Стоимость')
 
     def __str__(self) -> str:
         return f"{self.caption} за {self.value}"
@@ -103,7 +104,7 @@ class PaymentMethod(ShadowedDataModel):
 
 class ShippingMethod(ShadowedDataModel):
     caption = models.CharField(max_length=32, null=False, blank=False, verbose_name='Подпись для клиента')
-    value = models.FloatField(null=False, blank=False, default=0.0, validators=[MinValueValidator(0.0)], verbose_name='Стоимость доставки')
+    value = models.DecimalField(null=False, blank=False, max_digits=10, decimal_places=2, default=0.0, validators=[MinValueValidator(0.0)], verbose_name='Стоимость доставки')
     is_slpickup = models.BooleanField(null=False, default=True, validators=[], verbose_name='Самовывоз')
     is_courier = models.BooleanField(null=False, default=True, validators=[], verbose_name='Доставить курьером')
 
@@ -129,6 +130,12 @@ class Order(CommonMetadataModel):
     user_id = models.CharField(max_length=255, null=False, blank=False, editable=False, verbose_name='Telegram ID заказчика')
     shipping = models.ForeignKey(ShippingMethod, on_delete=models.CASCADE, verbose_name='Метод доставки')
     payment_method = models.ForeignKey(PaymentMethod, on_delete=models.CASCADE, verbose_name='Метод оплаты')
+    total_sum = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0.0,
+        verbose_name='Сумма заказа'
+    )
     prepare_to_dt = models.DateTimeField(null=False, blank=False, default=timezone.now, verbose_name='Собрать/доставить к:')
     shipping_address = models.CharField(max_length=255, null=False, blank=False, verbose_name='Адрес доставки')
     customer_name = models.CharField(max_length=32, null=False, blank=False, verbose_name='Имя получателя')
@@ -136,8 +143,17 @@ class Order(CommonMetadataModel):
     comment = models.TextField(null=True, blank=True, verbose_name='Пожелания к заказу')
     order_state = models.CharField(max_length=32, choices=Status.choices, default=Status.PENDING, verbose_name='Статус заказа')
 
-    def total(self) -> float:
-        return sum(item.qty * item.price.value for item in self.order_items.items.all()) + self.shipping.value
+    def total(self) -> Decimal:
+        return Decimal(sum(item.qty * item.price.value for item in self.order_items.items.all()) + self.shipping.value)
+
+    def update_total(self) -> None:
+        """Пересчёт суммы заказа c проверкой корзины на None"""
+        try:
+            total = self.total()
+        except (AttributeError, TypeError):
+            total = 0.0
+        self.total_sum = total
+        self.save(update_fields=['total_sum'])
 
     def __str__(self) -> str:
             local_time = timezone.localtime(self.prepare_to_dt)
@@ -178,4 +194,4 @@ class CartItem(CommonMetadataModel):
     class Meta:
         verbose_name = 'Позиция корзины'
         verbose_name_plural = 'Позиции корзины' 
-        unique_together = ('cart', 'good', 'price')
+        unique_together = ('good', 'price')
