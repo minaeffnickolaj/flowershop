@@ -2,8 +2,15 @@ asgiref==3.11.1
 certifi==2026.6.17
 charset-normalizer==3.4.9
 Django==6.0.7
+django-nested-admin==4.1.6
+django-stubs==6.0.6
+django-stubs-ext==6.0.6
 django-telegram-app==1.4.0
 idna==3.18
+python-dotenv==1.2.2
+python-monkey-business==1.1.0
 requests==2.34.2
 sqlparse==0.5.5
+types-PyYAML==6.0.12.20260518
+typing_extensions==4.16.0
 urllib3==2.7.0
