@@ -1,0 +1,20 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python Debugger: Django",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "django",
+            "args": [
+                "runserver",
+                "--noreload"
+            ],
+            "django": true,
+            "env": {
+                "DJANGO_SETTINGS_MODULE": "app.settings"
+            },
+            "cwd": "${workspaceFolder}/bot"
+        }
+    ]
+}

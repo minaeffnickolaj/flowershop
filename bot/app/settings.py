@@ -29,6 +29,7 @@ SECRET_KEY = 'django-insecure-gpxg=4t^+k2toy*yqikv=rmao$-t8iebwwd4!$v$un$lte(p7z
 DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
+CSRF_TRUSTED_ORIGINS = ['https://reheat-muzzle-revenge.ngrok-free.dev']
 
 # Application definition
 
@@ -44,7 +45,8 @@ INSTALLED_APPS = [
     'django_telegram_app',
     'nested_admin',
     'rangefilter',
-    'purchasing'
+    'purchasing',
+    'user_purchasing'
 ]
 
 MIDDLEWARE = [
