@@ -2,7 +2,7 @@ from django.db import transaction
 from decimal import Decimal
 
 from typing import List, Dict, Optional
-from .models import Good, Price, Cart, CartItem, ShippingMethod
+from .models import Good, Price, Cart, CartItem, ShippingMethod, PaymentMethod
 
 class GoodServiceLayer:
     @staticmethod
@@ -126,3 +126,29 @@ class DeliveryServiceLayer:
     @staticmethod
     def get_method(shipment_id : int):
         return ShippingMethod.objects.get(id=shipment_id)
+    
+class PaymentMethodsServiceLayer:
+
+    @staticmethod
+    def methods() -> List[Dict]:
+        '''
+        Запрос всех методов оплаты
+        '''
+        methods = PaymentMethod.objects.all().values('id', 'caption', 'is_available_to_slpickup', 'is_available_to_courier')
+        return list(methods)
+    
+    @staticmethod
+    def get_method(method_id : int):
+        return PaymentMethod.objects.get(id=method_id)
+    
+    @staticmethod
+    def get_available_methods(shipment_id : int) -> List[Dict]:
+        delivery_method = DeliveryServiceLayer.get_method(shipment_id)
+
+        if delivery_method.is_slpickup:
+            return list(PaymentMethod.active_objects.filter(is_available_to_slpickup = True).values('id', 'caption', 'is_available_to_slpickup', 'is_available_to_courier')) if not None else 'Для вашего метода доставки нет доступных методов оплаты'
+        elif delivery_method.is_courier:
+            return list(PaymentMethod.active_objects.filter(is_available_to_courier = True).values('id', 'caption', 'is_available_to_slpickup', 'is_available_to_courier')) if not None else 'Для вашего метода доставки нет доступных методов оплаты'
+        
+        return list()
+    

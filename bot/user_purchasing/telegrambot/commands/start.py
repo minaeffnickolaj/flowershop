@@ -1,10 +1,9 @@
 from django_telegram_app.bot import bot
 from django_telegram_app.bot.base import BaseBotCommand, Step, TelegramUpdate
 
-from purchasing.services import GoodServiceLayer, PriceServiceLayer, CartServiceLayer, DeliveryServiceLayer
+from purchasing.services import GoodServiceLayer, PriceServiceLayer, CartServiceLayer, DeliveryServiceLayer, PaymentMethodsServiceLayer
 
 from user_purchasing.telegrambot.steps.abs_steps import ItemSelectionStep
-from user_purchasing.telegrambot.steps.shipment_utils import QuestionsBundleResolver
 
 from typing import List, Dict, Any
 from datetime import datetime, timedelta
@@ -23,7 +22,16 @@ class Command(BaseBotCommand):
                 ApproveAddToCartMenu(self), #подтверждение добавления в корзину
                 # готовимся к чекауту
                 DeliveryMethodMenu(self), #запросили метод доставки
-                CollectShipmentInfoFlow(self) #запросили инфо в зависимости от типа
+                RecipientName(self), #имя получателя
+                AddressToDelivery(self),
+                DateToShipment(self),
+                TimeToShipment(self),
+                TelephoneNumber(self),
+                AdditionalDataStep(self),
+                ConfirmDetails(self),
+                PaymentMethodSelection(self),
+                GoToPayment(self),
+                ThankYouPage(self),
         ]
 
 class MainMenu(Step):
@@ -95,10 +103,102 @@ class DeliveryMethodMenu(ItemSelectionStep):
     def get_item_callback_data(self, item, original_data):
         return self.next_step_callback(original_data=original_data, ship_id=item['id'])
 
-class CollectShipmentInfoFlow(Step):
+class RecipientName(Step):
 
-    def _generate_date_keyboard(self) -> List[List[Dict[str, Any]]]:
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
+
+        self.add_waiting_for('name', data=data)
         
+        bot.send_message(
+            "Имя получателя",
+            self.command.settings.chat_id,
+        )
+
+class TelephoneNumber(Step):
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
+
+        self.add_waiting_for('phone', data=data)
+
+        bot.send_message(
+            "📱 Телефон получателя: ",
+            self.command.settings.chat_id,
+        )
+
+class AdditionalDataStep(Step):
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
+
+        self.add_waiting_for('comment', data=data)
+
+        bot.send_message(
+            "✏️ Комментарий к заказу:",
+            self.command.settings.chat_id,
+        )
+
+class AddressToDelivery(Step):
+
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
+
+        shipment_method = DeliveryServiceLayer.get_method(data.get('ship_id'))
+
+        if shipment_method.is_courier:
+            self.add_waiting_for('address', data=data)
+            bot.send_message(
+                "📍 Укажите адрес доставки",
+                self.command.settings.chat_id,
+            )
+        else:
+            next_step = self.next_step_callback(original_data=data)
+            keyboard = [
+                [
+                {"text": "Понял, спасибо!", "callback_data" : next_step}
+                ]
+            ]
+            bot.send_message(
+                ("Забрать букет будет необходимо по адресу:"
+                 "\n"
+                 "📍ул. Казанская, 33/5"
+                 "\n"
+                 "⏰ Работаем 08:00 - 22:00 ежедневно"
+                 "\n"
+                 "📞 Телефон: +7 (999) 123-45-67" #TODO номер из конфига
+                ),
+                self.command.settings.chat_id,
+                reply_markup={"inline_keyboard" : keyboard}
+            )
+       
+class TimeToShipment(Step):
+
+    def _generate_time_keyboard(self, data) -> List[List[Dict[str, Any]]]:
+        keyboard = []
+        row = []
+        for time in range(8, 22, 2):
+            callback_to = self.next_step_callback(original_data=data, time=f"{time}:00")
+            button = {'text': f"{time}:00 - {time + 2}:00", "callback_data": callback_to}
+            row.append(button)
+            if len(row) == 2:
+                keyboard.append(row)
+                row = []
+        if row:
+            keyboard.append(row)
+        return keyboard
+
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
+
+        bot.send_message(
+            "⏰ Выберите время получения:",
+            self.command.settings.chat_id,
+            reply_markup={"inline_keyboard" : self._generate_time_keyboard(data)},
+            message_id=update.message_id
+        )
+
+class DateToShipment(Step):
+
+    def _generate_date_keyboard(self, data) -> List[List[Dict[str, Any]]]:      
         current_date = datetime.today()
         week_after_today = current_date + timedelta(days=7)
 
@@ -111,7 +211,7 @@ class CollectShipmentInfoFlow(Step):
         keyboard = []
 
         for date in days:
-            callback_to = self.current_step_callback(date=f"{date.strftime("%d.%m.%Y")}")
+            callback_to = self.next_step_callback(original_data=data, date=f"{date.strftime("%d.%m.%Y")}")
             keyboard.append([{'text' : f"{date.strftime("%a %d.%m.%Y")}", "callback_data" : callback_to}])
 
         return keyboard
@@ -119,33 +219,96 @@ class CollectShipmentInfoFlow(Step):
     def handle(self, update: TelegramUpdate):
         data = self.get_callback_data(update)
 
-        shipment = data.get('ship_id')
+        bot.send_message(
+            "⏰ Выберите дату получения:",
+            self.command.settings.chat_id,
+            reply_markup={"inline_keyboard" : self._generate_date_keyboard(data)},
+            message_id=update.message_id
+        ) 
 
-        flow = QuestionsBundleResolver.get_flow(shipment_id=shipment) #получили набор вопросов пользователю
+class ConfirmDetails(Step):
+    
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
 
-        for step in flow:
-            for question in step:
-                if not data.get(f"{question}"):
-                    if question.startswith('date_to'): 
-                        bot.send_message(
-                            f"{step[f"{question}"]}",
-                            self.command.settings.chat_id,
-                            reply_markup={"inline_keyboard" : self._generate_date_keyboard()}
-                        )
-                    elif question.startswith('time_to'):
-                        bot.send_message(
-                            f"{step[f"{question}"]}",
-                            self.command.settings.chat_id,
-                            reply_markup={"inline_keyboard" : self._generate_date_keyboard()}
-                        )
-                    else:
-                        bot.send_message(
-                            f"{step[f"{question}"]}",
-                            self.command.settings.chat_id,
-                        )
-                        self.add_waiting_for(f"{question}")
-            
+        shipment = DeliveryServiceLayer.get_method(data.get('ship_id'))
 
+        place = ""
+        if shipment.is_slpickup:
+            place = "Место получения: самовывоз из магазина Казанская, 33/5"
+        elif shipment.is_courier:
+            place = f"Адрес доставки: {data.get('address')}" 
+        
+        text = (
+            "Проверим, все ли корректно:\n\n"
+            f"Имя получателя: {data.get('name')}\n"
+            f"Номер телефона: {data.get('phone')}\n"
+            f"Способ доставки: {shipment.caption}\n"
+            f"Дата и время получения : {data.get('date')} {data.get('time')}\n"
+            f"{place}\n"
+            f"Комментарий к заказу: {data.get('comment')}"
+        )
+
+        to_start_of_details = self.previous_step_callback(steps_back=6, original_data=data)
+
+        keyboard = [
+            [{"text": "❌ Заполнить заново", "callback_data": to_start_of_details}],
+            [{"text": "💰 К выбору метода оплаты", "callback_data": self.next_step_callback(original_data=data)}]
+        ]
+
+        bot.send_message(
+            text,
+            self.command.settings.chat_id,
+            reply_markup={"inline_keyboard" : keyboard},
+            message_id=update.message_id
+        )
+
+class PaymentMethodSelection(Step):
+
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
+
+        available_methods = PaymentMethodsServiceLayer.get_available_methods(data.get('ship_id'))
+
+        if available_methods:
+            keyboard = []
+            for method in available_methods:
+                if method.get('is_available_to_slpickup') is True:
+                    callback_to = self.callback_to("ThankYouPage", original_data=data, payment_method = f"{method.get('id')}")
+                    keyboard.append([{"text" : f"{method.get('caption')}", "callback_data": callback_to}])
+                elif method.get('is_available_to_courier') is True:
+                    callback_to = self.next_step_callback(original_data=data, payment_method = f"{method.get('id')}")
+                    keyboard.append([{"text" : f"{method.get('caption')}", "callback_data": callback_to}])
+                
+
+        bot.send_message(
+            "💰 Выберите метод оплаты:",
+            self.command.settings.chat_id,
+            reply_markup={"inline_keyboard" : keyboard},
+            message_id=update.message_id
+        )
+
+class GoToPayment(Step): #TODO: Генерировать платежную ссылку в зависимости от метода
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
+
+        bot.send_message(
+            "Здесь будет оплата",
+            self.command.settings.chat_id,
+            message_id=update.message_id
+        )
+    
+class ThankYouPage(Step):
+    def handle(self, update: TelegramUpdate):
+        data = self.get_callback_data(update)
+
+        
+
+        bot.send_message(
+            "Thank you!",
+            self.command.settings.chat_id,
+            message_id=update.message_id
+        )
 
 class ApproveAddToCartMenu(Step):
 

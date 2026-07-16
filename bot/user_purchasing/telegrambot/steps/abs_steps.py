@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Any
 from django_telegram_app.bot import bot
 from django_telegram_app.bot.base import Step, TelegramUpdate
 
