@@ -3,7 +3,7 @@ from django_telegram_app.bot.base import BaseBotCommand, Step, TelegramUpdate
 
 from purchasing.services import GoodServiceLayer, PriceServiceLayer, CartServiceLayer, DeliveryServiceLayer, PaymentMethodsServiceLayer
 
-from user_purchasing.telegrambot.steps.abs_steps import ItemSelectionStep
+from user_purchasing.telegrambot.steps.abs_steps import ItemSelectionStep, TemplatesResolver
 
 from typing import List, Dict, Any
 from datetime import datetime, timedelta
@@ -49,7 +49,7 @@ class MainMenu(Step):
         ]
 
         bot.send_message(
-            "Привет, чем могу помочь?",
+            TemplatesResolver.get("welcome", "Привет, чем могу помочь?"),
             self.command.settings.chat_id,
             reply_markup={"inline_keyboard": keyboard},
             message_id=update.message_id,
@@ -302,10 +302,8 @@ class ThankYouPage(Step):
     def handle(self, update: TelegramUpdate):
         data = self.get_callback_data(update)
 
-        
-
         bot.send_message(
-            "Thank you!",
+            TemplatesResolver.get('bye', 'Спасибо за покупку!'),
             self.command.settings.chat_id,
             message_id=update.message_id
         )
@@ -390,9 +388,8 @@ class Party(Step):
         ]
 
         bot.send_message(
-            "По вопросам оформления мероприятий:\nКсения ❤️ : +7 (999) 123-45-67", #TODO контакты из БД
+            f"{TemplatesResolver.get('about', 'Упс! Нет контактов для связи...')}",
             self.command.settings.chat_id,
             reply_markup={"inline_keyboard": keyboard},
             message_id=update.message_id,
         )
-

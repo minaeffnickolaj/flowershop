@@ -176,3 +176,19 @@ class OrderItem(CommonMetadataModel):
     class Meta:
         verbose_name = 'Позиция заказа'
         verbose_name_plural = 'Позиции заказов'
+
+class Placeholders(CommonMetadataModel):
+    class Place(models.TextChoices):
+        NONE = 'none', 'Черновой шаблон'
+        WELCOME = 'welcome', 'Приветствие'
+        ABOUT = 'about', 'Контакт флориста'
+        BYE = 'bye', 'Благодарность за покупку'
+
+    id = models.AutoField(primary_key=True)
+    place = models.CharField(max_length=64, choices=Place.choices, default=Place.NONE, verbose_name='Место шаблона')
+    template = models.TextField(null=False, blank=False, default='n/a')
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['place'], name='uniq_template')
+        ]

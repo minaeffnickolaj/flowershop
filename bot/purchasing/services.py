@@ -2,7 +2,7 @@ from django.db import transaction
 from decimal import Decimal
 
 from typing import List, Dict, Optional
-from .models import Good, Price, Cart, CartItem, ShippingMethod, PaymentMethod
+from .models import Good, Price, Cart, CartItem, ShippingMethod, PaymentMethod, Placeholders
 
 class GoodServiceLayer:
     @staticmethod
@@ -151,4 +151,15 @@ class PaymentMethodsServiceLayer:
             return list(PaymentMethod.active_objects.filter(is_available_to_courier = True).values('id', 'caption', 'is_available_to_slpickup', 'is_available_to_courier')) if not None else 'Для вашего метода доставки нет доступных методов оплаты'
         
         return list()
+    
+class PlaceholderServiceLayer:
+
+    @staticmethod
+    def get(place : str):
+        template = Placeholders.objects.get(place=place)
+        if template:
+            return template
+        else:
+            pass
+        
     

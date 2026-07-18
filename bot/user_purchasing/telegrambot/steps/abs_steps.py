@@ -3,6 +3,8 @@ from typing import Any
 from django_telegram_app.bot import bot
 from django_telegram_app.bot.base import Step, TelegramUpdate
 
+from purchasing.services import PlaceholderServiceLayer
+
 class ItemSelectionStep(Step, ABC):
     """Абстрактный шаг для выбора одного элемента из списка."""
     
@@ -58,3 +60,11 @@ class ItemSelectionStep(Step, ABC):
             reply_markup={"inline_keyboard": keyboard},
             message_id=update.message_id,
         )
+
+class TemplatesResolver:
+    @staticmethod
+    def get(placeholder : str, def_msg : str) -> str:
+        template = PlaceholderServiceLayer.get(placeholder)
+        if template:
+            return template.template
+        return def_msg
