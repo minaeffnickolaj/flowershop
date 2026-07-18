@@ -2,8 +2,6 @@ from typing import Any
 
 from django.contrib import admin
 from django.contrib.admin import SimpleListFilter
-from django.db.models import Sum, F, Value, FloatField
-from django.db.models.functions import Coalesce
 
 from django.db.models.query import QuerySet
 from django.http import HttpRequest
@@ -12,7 +10,7 @@ import nested_admin
 from rangefilter.filters import DateRangeFilter, NumericRangeFilter
 
 from .models import (
-    Good, Price, PaymentMethod, ShippingMethod, Cart, CartItem, Order
+    Good, Price, PaymentMethod, ShippingMethod, Cart, CartItem, Order, Placeholders
 )
 
 class VersioningModelAdmin(admin.ModelAdmin):
@@ -149,3 +147,13 @@ class OrderAdmin(nested_admin.NestedModelAdmin):
         ('prepare_to_dt', DateRangeFilter),
         ('total_sum', NumericRangeFilter),
     )
+
+@admin.register(Placeholders)
+class PlaceholdersAdmin(admin.ModelAdmin):
+    fields = (
+        'id' , 'place', 'template'
+    )
+
+    readonly_fields = ('id',)
+
+    list_display = ('id', 'place', 'template')
