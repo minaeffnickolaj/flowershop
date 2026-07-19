@@ -1,8 +1,14 @@
 from django.db import transaction
 from decimal import Decimal
 
+from datetime import datetime
+from django.utils import timezone
+
+import datetime
+from zoneinfo import ZoneInfo
+
 from typing import List, Dict, Optional
-from .models import Good, Price, Cart, CartItem, ShippingMethod, PaymentMethod, Placeholders
+from .models import Good, Price, Cart, CartItem, ShippingMethod, PaymentMethod, Placeholders, Order, OrderItem
 
 class GoodServiceLayer:
     @staticmethod
@@ -36,7 +42,6 @@ class CartServiceLayer:
         """
         cart, created = Cart.objects.get_or_create(
             user_id=user_id,
-            order__isnull=True,
             defaults={'user_id': user_id}
         )
         return cart
@@ -162,4 +167,65 @@ class PlaceholderServiceLayer:
         else:
             pass
         
-    
+class OrderServiceLayer:
+    @staticmethod
+    def placeorder(user_id : str, 
+                   shipment_id : int, 
+                   payment_method : int,
+                   comment : str | None, 
+                   name : str | None, 
+                   phone : str | None,
+                   addr : str | None,
+                   date : str | None,
+                   time : str | None) -> Order:
+        try:
+            cart = CartServiceLayer.get_or_create_cart(user_id)
+            cart_items = CartItem.objects.select_for_update().filter(cart=cart)
+            
+            if not cart_items.exists():
+                raise ValueError('Корзина пуста!')
+            
+            with transaction.atomic():
+                items_total = sum(item.qty * item.price.value for item in cart_items)
+
+                shipping_cost = DeliveryServiceLayer.get_method(shipment_id=shipment_id)
+                shipping_cost = shipping_cost.value
+                totals_with_shipping = items_total + shipping_cost
+
+                #ts
+                prepare_to_dt =  f"{date} {time}"
+                naive_dt = datetime.datetime.strptime(prepare_to_dt, "%d.%m.%Y %H:%M")
+                moscow_tz = ZoneInfo("Europe/Moscow")
+                moscow = naive_dt.replace(tzinfo=moscow_tz)
+
+
+                order = Order.objects.create(
+                    user_id=user_id,
+                    shipping=DeliveryServiceLayer.get_method(shipment_id=shipment_id),
+                    payment_method=PaymentMethodsServiceLayer.get_method(method_id=payment_method),
+                    total_sum=totals_with_shipping,
+                    prepare_to_dt=moscow,
+                    shipping_address=addr,
+                    customer_name=name,
+                    customer_phone=phone,
+                    comment=comment,
+                    order_state=Order.Status.PENDING,
+                )
+
+                order_items = [
+                    OrderItem(
+                        order=order,
+                        good=item.good,
+                        price=item.price,
+                        qty=item.qty,
+                    )
+                    for item in cart_items
+                ]
+                OrderItem.objects.bulk_create(order_items)
+            
+                CartServiceLayer.drop_cart(user_id)
+
+                return order
+            
+        except Exception as e:
+            print(f"{e}")

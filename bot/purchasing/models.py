@@ -102,13 +102,13 @@ class Order(CommonMetadataModel):
         SHIPPED = 'shipped', 'Отправлен'
         CANCELLED = 'cancelled', 'Отменён'
 
-    id = models.AutoField(primary_key=True)  # вместо UUID
+    id = models.AutoField(primary_key=True) 
     user_id = models.CharField(max_length=255, null=False, blank=False, editable=False, verbose_name='Telegram ID заказчика')
     shipping = models.ForeignKey(ShippingMethod, on_delete=models.CASCADE, verbose_name='Метод доставки')
     payment_method = models.ForeignKey(PaymentMethod, on_delete=models.CASCADE, verbose_name='Метод оплаты')
     total_sum = models.DecimalField(max_digits=10, decimal_places=2, default=0.0, verbose_name='Сумма заказа')
     prepare_to_dt = models.DateTimeField(null=False, blank=False, default=timezone.now, verbose_name='Собрать/доставить к:')
-    shipping_address = models.CharField(max_length=255, null=False, blank=False, verbose_name='Адрес доставки')
+    shipping_address = models.CharField(max_length=255, null=False, blank=False, default='n/a', verbose_name='Адрес доставки')
     customer_name = models.CharField(max_length=32, null=False, blank=False, verbose_name='Имя получателя')
     customer_phone = models.CharField(max_length=32, null=False, blank=False, verbose_name='Телефон получателя')
     comment = models.TextField(null=True, blank=True, verbose_name='Пожелания к заказу')
@@ -123,6 +123,12 @@ class Order(CommonMetadataModel):
         self.total_sum = self.total()
         self.save(update_fields=['total_sum'])
 
+    def cheque_listing(self) -> str:
+        result = ''
+        for item in self.items.all():
+            result += f"{item.good.name} за {item.price.value}\n"
+        return result
+
     def __str__(self):
         local_time = timezone.localtime(self.prepare_to_dt)
         formatted_time = local_time.strftime("%Y-%m-%d %H:%M:%S")
@@ -135,10 +141,6 @@ class Order(CommonMetadataModel):
 class Cart(CommonMetadataModel):
     id = models.AutoField(primary_key=True)
     user_id = models.CharField(max_length=255, null=True, blank=False, db_index=True, verbose_name='Telegram ID')
-    order = models.OneToOneField(
-        Order, on_delete=models.CASCADE, related_name='cart_snapshot',
-        null=True, blank=True, verbose_name='Заказ (если оформлен)'
-    )
 
     def __str__(self):
         return f"Корзина #{self.id} (пользователь {self.user_id})"
@@ -188,7 +190,11 @@ class Placeholders(CommonMetadataModel):
     place = models.CharField(max_length=64, choices=Place.choices, default=Place.NONE, verbose_name='Место шаблона')
     template = models.TextField(null=False, blank=False, default='n/a')
 
+    def __str__(self):
+        return f"Шаблон {self.place}"
+
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=['place'], name='uniq_template')
         ]
+        verbose_name = 'Шаблоны'

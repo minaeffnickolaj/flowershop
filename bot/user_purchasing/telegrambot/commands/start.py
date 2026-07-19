@@ -1,9 +1,10 @@
 from django_telegram_app.bot import bot
 from django_telegram_app.bot.base import BaseBotCommand, Step, TelegramUpdate
 
-from purchasing.services import GoodServiceLayer, PriceServiceLayer, CartServiceLayer, DeliveryServiceLayer, PaymentMethodsServiceLayer
+from purchasing.services import GoodServiceLayer, PriceServiceLayer, CartServiceLayer, DeliveryServiceLayer, PaymentMethodsServiceLayer, OrderServiceLayer
 
 from user_purchasing.telegrambot.steps.abs_steps import ItemSelectionStep, TemplatesResolver
+from django.utils import timezone
 
 from typing import List, Dict, Any
 from datetime import datetime, timedelta
@@ -30,8 +31,7 @@ class Command(BaseBotCommand):
                 AdditionalDataStep(self),
                 ConfirmDetails(self),
                 PaymentMethodSelection(self),
-                GoToPayment(self),
-                ThankYouPage(self),
+                GoToPayment(self)
         ]
 
 class MainMenu(Step):
@@ -274,7 +274,7 @@ class PaymentMethodSelection(Step):
             keyboard = []
             for method in available_methods:
                 if method.get('is_available_to_slpickup') is True:
-                    callback_to = self.callback_to("ThankYouPage", original_data=data, payment_method = f"{method.get('id')}")
+                    callback_to = self.next_step_callback(original_data=data, pass_payment='yes', payment_method = f"{method.get('id')}")
                     keyboard.append([{"text" : f"{method.get('caption')}", "callback_data": callback_to}])
                 elif method.get('is_available_to_courier') is True:
                     callback_to = self.next_step_callback(original_data=data, payment_method = f"{method.get('id')}")
@@ -288,25 +288,56 @@ class PaymentMethodSelection(Step):
             message_id=update.message_id
         )
 
-class GoToPayment(Step): #TODO: Генерировать платежную ссылку в зависимости от метода
+class GoToPayment(Step):
     def handle(self, update: TelegramUpdate):
         data = self.get_callback_data(update)
+        #   1. Плейсордеримся в любом случае
+        #   2. Для заказов которые требуют оплаты генерируем счет на оплату
+        #   3. Возвращаем ссылку на оплату
+        #   5. Ждем 30 минут?
+        #   6. Если оплата не поступила, отменяем заказ
 
-        bot.send_message(
-            "Здесь будет оплата",
-            self.command.settings.chat_id,
-            message_id=update.message_id
-        )
+        user_id = update.callback_query.get('from').get('id')
+        shipment_id = data.get('ship_id')
+        payment_method = data.get('payment_method')
     
-class ThankYouPage(Step):
-    def handle(self, update: TelegramUpdate):
-        data = self.get_callback_data(update)
-
-        bot.send_message(
-            TemplatesResolver.get('bye', 'Спасибо за покупку!'),
-            self.command.settings.chat_id,
-            message_id=update.message_id
+        order = OrderServiceLayer.placeorder(
+            user_id=user_id,
+            shipment_id=shipment_id,
+            payment_method=payment_method,
+            comment=data.get('comment'),
+            name=data.get('name'),
+            phone=data.get('phone'),
+            addr=data.get('address', 'Самовывоз'),
+            date=data.get('date'),
+            time=data.get('time')
         )
+
+        template = TemplatesResolver.get('bye', 'Спасибо за заказ!')
+        context = {
+            'order_id' : order.id,
+            'order_customer_name' : order.customer_name,
+            'order_customer_phone' : order.customer_phone,
+            'shipment' : order.shipping.caption,
+            'payment' : order.payment_method.caption,
+            'order_prepare_to_dt' : timezone.localtime(order.prepare_to_dt),
+            'items' : order.cheque_listing(),
+            'order_total_sum' : order.total()
+        }
+        text = template.format(**context)
+
+        if data.get('pass_payment'): #ранний выход
+            bot.send_message(
+                text,
+                self.command.settings.chat_id,
+                message_id=update.message_id
+            )
+        elif not data.get('pass_payment'):
+            bot.send_message(
+                'Ксю, нужны креды для робокассы - /start',
+                self.command.settings.chat_id,
+                message_id=update.message_id
+            )
 
 class ApproveAddToCartMenu(Step):
 
@@ -358,6 +389,8 @@ class ApproveAddToCartMenu(Step):
             [{"text": "💐 Добавить другой букет", "callback_data": self.previous_step_callback(steps_back=2, original_data=data)}],
             [{"text": "❌ Передумал заказывать", "callback_data": drop_cart}],
             ]
+        elif action == 'none':
+            pass
         elif action == 'drop':
             CartServiceLayer.drop_cart(user_id)
             message = (

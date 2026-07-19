@@ -10,7 +10,7 @@ import nested_admin
 from rangefilter.filters import DateRangeFilter, NumericRangeFilter
 
 from .models import (
-    Good, Price, PaymentMethod, ShippingMethod, Cart, CartItem, Order, Placeholders
+    Good, Price, PaymentMethod, ShippingMethod, Cart, CartItem, Order, Placeholders, OrderItem
 )
 
 class VersioningModelAdmin(admin.ModelAdmin):
@@ -89,16 +89,10 @@ class HiddenAdmin(admin.ModelAdmin):
 admin.site.register(Cart, HiddenAdmin)
 admin.site.register(CartItem, HiddenAdmin)
 
-class CartItemInline(nested_admin.NestedTabularInline):
-    model = CartItem
+class OrderItemsInline(nested_admin.NestedTabularInline):
+    model = OrderItem
     extra = 1
     fields = ('good', 'price', 'qty')
-
-class CartInline(nested_admin.NestedTabularInline):
-    model = Cart
-    inlines = [CartItemInline]   # вложенный inline
-    extra = 0
-    can_delete = False
 
 @admin.register(Good)
 class GoodAdmin(VersioningModelAdmin):
@@ -126,7 +120,7 @@ class ShippingMethodAdmin(VersioningModelAdmin):
 
 @admin.register(Order)
 class OrderAdmin(nested_admin.NestedModelAdmin):
-    inlines = [CartInline]
+    inlines = [OrderItemsInline]
 
     fields = (
         'shipping', 'payment_method', 'prepare_to_dt',
